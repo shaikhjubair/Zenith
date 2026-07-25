@@ -116,7 +116,31 @@ const ClassRoutineWidget = () => {
   const todayStr = daysMap[dayIndex];
   
   const [studySchedule] = useStore<any>(STORES.studySchedule);
-  const todaysClasses = (studySchedule || []).filter((c: any) => c.day === todayStr);
+  const [studyCourses] = useStore<any>(STORES.studyCourses);
+  
+  let allClasses: any[] = [];
+  if (studySchedule) allClasses = [...studySchedule];
+  
+  if (studyCourses) {
+    studyCourses.forEach((c: any) => {
+      if (c.schedule && Array.isArray(c.schedule)) {
+        c.schedule.forEach((s: any) => {
+          allClasses.push({
+            id: c.id + '-' + s.day,
+            course: c.title,
+            type: c.isLab ? 'Lab' : (c.subtitle || 'Theory'),
+            day: s.day,
+            time: s.time,
+            room: s.room
+          });
+        });
+      }
+    });
+  }
+
+  // Deduplicate using course + day as unique key so the updated course.schedule overwrites the old studySchedule
+  const uniqueClasses = Array.from(new Map(allClasses.map(c => [c.course + c.day, c])).values());
+  const todaysClasses = uniqueClasses.filter(c => c.day === todayStr);
   
   const formattedDate = currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -177,8 +201,7 @@ const ClassRoutineWidget = () => {
            </h4>
            <div className="flex overflow-x-auto gap-4 pb-4 custom-scrollbar">
               {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(dayName => {
-                const [studySchedule] = useStore<any>(STORES.studySchedule);
-                const dayClasses = (studySchedule || []).filter((c: any) => c.day === dayName);
+                const dayClasses = uniqueClasses.filter((c: any) => c.day === dayName);
                 return (
                   <div key={dayName} className={`min-w-[200px] shrink-0 border border-white/5 p-5 rounded-2xl flex flex-col ${dayClasses.length > 0 ? 'bg-surface-container-lowest/50' : 'bg-surface-container-lowest/10 opacity-70'}`}>
                     <h5 className={`font-bold uppercase tracking-widest mb-3 text-[12px] ${dayName === todayStr ? 'text-primary' : 'text-on-surface-variant'}`}>{dayName} {dayName === todayStr && '(Today)'}</h5>
@@ -447,6 +470,17 @@ export function StudyModule() {
                     { id: 'lab-7', title: 'Try-Catch & Custom Exceptions', isCompleted: false },
                     { id: 'lab-8', title: 'File I/O (Read/Write)', isCompleted: false }
                 ]}
+            ]
+        });
+    }
+
+    const oopTheoryScheduleFix = courses.find((c: any) => c.title.includes('CSE 1115'));
+    if (oopTheoryScheduleFix && (oopTheoryScheduleFix.schedule?.[0]?.time !== "11:10 AM - 12:30 PM" || oopTheoryScheduleFix.schedule?.[0]?.room !== "307")) {
+        actions.update(oopTheoryScheduleFix.id!, {
+            subtitle: "Java Theory (Sec C)",
+            schedule: [
+                { day: "Sat", time: "11:10 AM - 12:30 PM", room: "307" },
+                { day: "Tue", time: "11:10 AM - 12:30 PM", room: "307" }
             ]
         });
     }

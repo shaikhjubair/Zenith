@@ -58,12 +58,34 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     }, ...prev]);
 
     if (permission === 'granted') {
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        // Required for iOS/macOS PWA background notifications
+        navigator.serviceWorker.ready.then(reg => {
+          reg.showNotification(title, { 
+            body: body,
+            vibrate: [200, 100, 200],
+            data: { path: path }
+          });
+        }).catch(err => {
+          console.error("Service Worker Notification Error:", err);
+          fallbackNotification(title, body, path);
+        });
+      } else {
+        fallbackNotification(title, body, path);
+      }
+    }
+  };
+
+  const fallbackNotification = (title: string, body: string, path: string) => {
+    try {
       const notification = new Notification(title, { body });
       notification.onclick = () => {
         window.focus();
         window.dispatchEvent(new CustomEvent('NAVIGATE_MODULE', { detail: path }));
         notification.close();
       };
+    } catch (e) {
+      console.error("Fallback Notification failed", e);
     }
   };
 
@@ -160,9 +182,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
               const remaining = startMins - currentTimeMinutes;
               const dateStr = now.toLocaleDateString();
               
-              if (remaining === 10) {
-                addNotification(`class-warn-${cls.id}-${dateStr}`, 'Class Starting Soon!', `Your ${cls.type} class for ${cls.course} starts in 10 minutes in Room ${cls.room}.`, 'dashboard');
-              } else if (remaining === 0) {
+              if (remaining <= 10 && remaining > 0) {
+                addNotification(`class-warn-${cls.id}-${dateStr}`, 'Class Starting Soon!', `Your ${cls.type} class for ${cls.course} starts in ${remaining} minutes in Room ${cls.room}.`, 'dashboard');
+              } else if (remaining <= 0 && remaining > -15) {
                 addNotification(`class-start-${cls.id}-${dateStr}`, 'Class Starting!', `Your ${cls.type} class for ${cls.course} is starting now in Room ${cls.room}.`, 'dashboard');
               }
             }

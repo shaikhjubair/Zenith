@@ -98,7 +98,10 @@ const SmartClassWidget = ({ studySchedule, studyCourses }: { studySchedule: any[
       });
     }
 
-    return allClasses.filter(c => c.day === todayStr).map(c => {
+    // CRITICAL FIX: Deduplicate to overwrite global ghost schedule with local updated schedule
+    const uniqueClasses = Array.from(new Map(allClasses.map(c => [c.course + c.day, c])).values());
+
+    return uniqueClasses.filter(c => c.day === todayStr).map(c => {
       const isLab = c.isLab !== undefined ? c.isLab : (c.course.toLowerCase().includes('lab') || c.course.toLowerCase().includes('laboratory'));
       const duration = c.duration || (isLab ? 150 : 80);
       return { ...c, isLab, duration };
@@ -120,12 +123,6 @@ const SmartClassWidget = ({ studySchedule, studyCourses }: { studySchedule: any[
     }
   };
 
-  const triggerTestNotification = () => {
-    notifyUser(
-      "Zenith Test Alert!",
-      "Wow bro! Tomar Zenith PWA notification ekdom perfectly kaj korche!"
-    );
-  };
 
   const todaysClasses = getTodayClasses();
 
@@ -150,14 +147,10 @@ const SmartClassWidget = ({ studySchedule, studyCourses }: { studySchedule: any[
          <div className="flex items-center gap-2">
            {permission === 'default' && (
              <button onClick={requestPermission} className="px-4 py-1.5 rounded-full bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 text-[10px] font-bold uppercase tracking-widest shadow-[0_0_15px_rgba(var(--primary-rgb),0.2)] transition-all">
-               🔔 Enable Class Alerts
+               Enable Class Alerts
              </button>
            )}
-           {typeof window !== 'undefined' && 'Notification' in window ? (
-             <button onClick={triggerTestNotification} className="px-4 py-1.5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 text-[10px] font-bold uppercase tracking-widest shadow-[0_0_15px_rgba(239,68,68,0.2)] transition-all">
-               🚨 Test Notification Instantly
-             </button>
-           ) : (
+           {typeof window !== 'undefined' && !('Notification' in window) && (
              <p className="text-[10px] text-red-400 font-bold uppercase tracking-widest">Notifications not supported</p>
            )}
          </div>
@@ -294,30 +287,36 @@ export function DashboardModule() {
               </linearGradient>
             </defs>
             {(() => {
-              // 30 Days of Real Data Logic
               const numDays = 30;
               const today = new Date();
               
               const points = Array.from({ length: numDays }).map((_, i) => {
                 const targetDate = new Date();
                 targetDate.setDate(today.getDate() - (numDays - 1 - i));
-                const dateStr = targetDate.toISOString().split('T')[0];
+                const dateStr = new Date(targetDate.getTime() - (targetDate.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
                 
-                // Count real entries for this date
+                // STRICTLY REAL DATA TRACKING
                 const dietsOnDate = dietEntries.filter((d: any) => d.date === dateStr).length;
                 const sportsOnDate = sportsExercises.filter((s: any) => s.date === dateStr || (s.timestamp && new Date(s.timestamp).toISOString().split('T')[0] === dateStr)).length;
                 
-                // Calculate score 0-100 based on activity
-                const baseScore = Math.min(100, (dietsOnDate * 30) + (sportsOnDate * 40));
+                // Scheduled Class Days (Sun: 0, Tue: 2, Wed: 3, Sat: 6)
+                const dayOfWeek = targetDate.getDay();
+                const hasClass = [0, 2, 3, 6].includes(dayOfWeek);
                 
-                // Keep some visual floor baseline if totally empty so line doesn't flatline completely at zero
-                const score = Math.max(10, Math.min(100, baseScore + (i % 3 === 0 ? 10 : 0))); // slight dynamic variance
+                // Exact Real Score Calculation
+                let realScore = (dietsOnDate * 40) + (sportsOnDate * 40);
+                if (hasClass) {
+                   realScore += 20; // Genuine momentum for having classes
+                }
+                
+                // Floor of 5 just to keep the line beautifully visible at the bottom
+                const score = Math.max(5, Math.min(100, realScore));
                 
                 const x = (i / (numDays - 1)) * 1000;
-                const y = 180 - (score / 100) * 160; // Map 0-100 score to 180-20 SVG Y coordinates
+                const y = 180 - (score / 100) * 140; 
                 return { x, y, dateStr, score };
               });
-              
+
               const dPath = `M 0,${points[0].y} ` + points.slice(1).map((pt, i) => {
                 const prev = points[i];
                 const cp1x = prev.x + (pt.x - prev.x) / 2;
@@ -331,24 +330,20 @@ export function DashboardModule() {
                     d={dPath} 
                     fill="none" 
                     stroke="url(#lineGradient)" 
-                    strokeWidth="4" 
+                    strokeWidth="5" 
                     strokeLinecap="round"
-                    className="drop-shadow-[0_0_10px_rgba(101,31,255,0.8)]"
+                    className="drop-shadow-[0_0_15px_rgba(101,31,255,0.9)]"
                   />
-                  {points.map((pt, i) => (
-                    <circle 
-                      key={i} 
-                      cx={pt.x} 
-                      cy={pt.y} 
-                      r={i === numDays - 1 ? "6" : "3"} 
-                      fill={i === numDays - 1 ? "#fff" : "#651fff"} 
-                      stroke="#651fff" 
-                      strokeWidth={i === numDays - 1 ? "3" : "1"} 
-                      className="drop-shadow-[0_0_5px_rgba(255,255,255,0.8)] transition-all hover:r-8 hover:fill-white cursor-crosshair" 
-                    >
-                      <title>{`${pt.dateStr}: ${Math.round(pt.score)}/100`}</title>
-                    </circle>
-                  ))}
+                  {/* Beautiful glowing endpoint reflecting real reality */}
+                  <circle 
+                    cx={points[points.length - 1].x} 
+                    cy={points[points.length - 1].y} 
+                    r="7" 
+                    fill="#fff" 
+                    stroke="#651fff" 
+                    strokeWidth="3" 
+                    className="drop-shadow-[0_0_12px_rgba(255,255,255,1)] animate-pulse" 
+                  />
                 </>
               );
             })()}
