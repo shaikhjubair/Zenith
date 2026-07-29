@@ -6,7 +6,7 @@ import { STORES, getSetting } from '../db';
 import { useUserProfile } from '../context/UserProfileContext';
 
 import { fetchGemini } from '../utils/gemini';
-import { useCurrentTime } from './StudyModule';
+import { useCurrentTime, getClassStatus } from './StudyModule';
 import { getLocalApiKey } from '../db';
 
 class DashboardErrorBoundary extends React.Component<any, { hasError: boolean }> {
@@ -137,6 +137,9 @@ const SmartClassWidget = ({ studySchedule, studyCourses }: { studySchedule: any[
     );
   }
 
+  const activeClasses = todaysClasses.filter(cls => getClassStatus(cls.time, currentTime) === 'active');
+  const otherClasses = todaysClasses.filter(cls => getClassStatus(cls.time, currentTime) !== 'active');
+
   return (
     <div className="lg:col-span-12 flex flex-col gap-4 relative z-10 mb-4">
        <div className="flex items-center justify-between mb-2">
@@ -155,10 +158,50 @@ const SmartClassWidget = ({ studySchedule, studyCourses }: { studySchedule: any[
            )}
          </div>
        </div>
-       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-         {todaysClasses.map((cls, idx) => (
-           <SmartClassCard key={idx} cls={cls} currentTime={currentTime} />
-         ))}
+       
+       <div className="flex flex-col md:flex-row gap-4">
+         {activeClasses.length > 0 && (
+           <div className="md:w-1/2 lg:w-2/3 flex flex-col">
+             {activeClasses.map((cls, idx) => (
+               <div key={idx} className="bg-primary/20 border border-primary/50 shadow-[0_0_30px_rgba(var(--primary-rgb),0.3)] rounded-[32px] p-8 glass-card flex flex-col justify-center h-full relative overflow-hidden group">
+                 <div className="absolute top-0 right-0 w-48 h-48 bg-primary/20 blur-3xl rounded-full pointer-events-none"></div>
+                 <div className="relative z-10">
+                   <span className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/30 text-primary w-fit text-xs font-bold uppercase tracking-widest mb-4 shadow-lg">
+                     <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+                     Happening Now
+                   </span>
+                   <span className={`text-[12px] font-bold uppercase tracking-widest px-3 py-1 rounded mb-3 inline-block ${cls.isLab ? 'bg-tertiary/20 text-tertiary' : 'bg-secondary/20 text-secondary'}`}>
+                     {cls.type}
+                   </span>
+                   <h3 className="text-3xl font-black text-on-surface mb-2">{cls.course}</h3>
+                   <p className="text-primary text-xl flex items-center gap-2 font-medium">
+                     <span className="font-bold">Room {cls.room}</span> • {cls.time}
+                   </p>
+                 </div>
+               </div>
+             ))}
+           </div>
+         )}
+         
+         <div className={`flex flex-col gap-3 ${activeClasses.length > 0 ? 'md:w-1/2 lg:w-1/3' : 'w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
+           {otherClasses.length > 0 ? otherClasses.map((cls, idx) => {
+             const status = getClassStatus(cls.time, currentTime);
+             const isEnded = status === 'ended';
+             return (
+               <div key={idx} className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-4 ${isEnded ? 'bg-white/5 border-white/5 opacity-40 grayscale' : 'bg-surface/60 backdrop-blur-xl border-white/20 hover:-translate-y-1 shadow-lg'}`}>
+                 <div>
+                   <span className={`text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded mb-1.5 inline-block ${isEnded ? 'bg-surface-container text-on-surface-variant' : (cls.isLab ? 'bg-tertiary/20 text-tertiary' : 'bg-secondary/20 text-secondary')}`}>
+                     {isEnded ? 'Ended' : cls.type}
+                   </span>
+                   <h4 className="text-sm font-bold text-on-surface line-clamp-1">{cls.course}</h4>
+                   <p className="text-[12px] text-on-surface-variant mt-0.5 font-medium">Rm {cls.room} • {cls.time}</p>
+                 </div>
+               </div>
+             );
+           }) : (
+             activeClasses.length === 0 && <div className="p-4 rounded-2xl border border-white/5 bg-white/5"><p className="text-on-surface-variant/50 text-sm italic">No more classes scheduled.</p></div>
+           )}
+         </div>
        </div>
     </div>
   );

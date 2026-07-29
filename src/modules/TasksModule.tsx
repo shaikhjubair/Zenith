@@ -131,7 +131,13 @@ export function TasksModule() {
 
   const toggleTask = (id: number) => {
     const task = tasks.find(t => t.id === id);
-    if (task) taskActions.update(id, { completed: !task.completed });
+    if (task) {
+      const nowCompleted = !task.completed;
+      taskActions.update(id, {
+        completed: nowCompleted,
+        completedAt: nowCompleted ? new Date().toISOString() : null,
+      });
+    }
   };
 
   const handleAddTask = () => {
@@ -256,18 +262,28 @@ export function TasksModule() {
             </h4>
             <ul className="flex flex-col gap-3">
               <AnimatePresence>
-                {tasks.map(task => (
-                  <motion.li 
-                    layout
-                    key={task.id}
-                    className={`flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors ${task.completed ? 'hover:bg-white/5 group' : 'bg-white/5 border border-white/10'} group relative`}
-                    onClick={() => toggleTask(task.id!)}
-                  >
-                    {task.completed ? <CheckSquare className="text-primary mt-0.5 group-hover:scale-110 transition-transform shrink-0" /> : <Square className="text-on-surface-variant mt-0.5 shrink-0" />}
-                    <span className={`text-[14px] md:text-[16px] flex-1 break-words min-w-0 ${task.completed ? 'text-on-surface-variant line-through opacity-70' : 'text-on-surface'}`}>{task.title}</span>
-                    <button onClick={(e) => { e.stopPropagation(); taskActions.remove(task.id!); }} className="opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 rounded-md hover:bg-red-500/20 flex items-center justify-center text-on-surface-variant hover:text-red-400 shrink-0 mt-0.5"><X className="w-4 h-4" /></button>
-                  </motion.li>
-                ))}
+                {(() => {
+                  const visibleTasks = tasks.filter((task: any) => {
+                    if (!task.completed) return true;
+                    if (task.completed && task.completedAt) {
+                      const hoursPassed = (Date.now() - new Date(task.completedAt).getTime()) / (1000 * 60 * 60);
+                      return hoursPassed <= 48;
+                    }
+                    return true;
+                  });
+                  return visibleTasks.map(task => (
+                    <motion.li 
+                      layout
+                      key={task.id}
+                      className={`flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors ${task.completed ? 'hover:bg-white/5 group' : 'bg-white/5 border border-white/10'} group relative`}
+                      onClick={() => toggleTask(task.id!)}
+                    >
+                      {task.completed ? <CheckSquare className="text-primary mt-0.5 group-hover:scale-110 transition-transform shrink-0" /> : <Square className="text-on-surface-variant mt-0.5 shrink-0" />}
+                      <span className={`text-[14px] md:text-[16px] flex-1 break-words min-w-0 ${task.completed ? 'line-through opacity-50 text-on-surface-variant' : 'text-on-surface'}`}>{task.title}</span>
+                      <button onClick={(e) => { e.stopPropagation(); taskActions.remove(task.id!); }} className="opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 rounded-md hover:bg-red-500/20 flex items-center justify-center text-on-surface-variant hover:text-red-400 shrink-0 mt-0.5"><X className="w-4 h-4" /></button>
+                    </motion.li>
+                  ));
+                })()}
               </AnimatePresence>
             </ul>
             {showTaskInput ? (
