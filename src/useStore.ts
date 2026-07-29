@@ -1,4 +1,7 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { collection, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { db, auth } from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 
 export type StoreName = string;
 
@@ -9,7 +12,6 @@ interface StoreActions<T extends { id?: string | number }> {
   refresh: () => Promise<void>;
 }
 
-// Generate a random ID since we aren't using Firestore doc IDs anymore
 const generateId = () => {
   return Date.now().toString() + Math.random().toString(36).substring(2, 9);
 };
@@ -17,99 +19,111 @@ const generateId = () => {
 export function useStore<T extends { id?: string | number }>(storeName: StoreName): [T[], StoreActions<T>, boolean] {
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
-  const storeRef = useRef(storeName);
-  storeRef.current = storeName;
+  const [userId, setUserId] = useState<string | null>(null);
 
   const storageKey = `zenith_${storeName}`;
 
-  const loadData = () => {
-    try {
-      const data = localStorage.getItem(storageKey);
-      if (data) {
-        setItems(JSON.parse(data));
-      } else {
-        setItems([]);
-      }
-    } catch (err) {
-      console.error(`[useStore] Failed to parse ${storageKey} from localStorage:`, err);
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // 1. Listen for Firebase Authentication
   useEffect(() => {
-    loadData();
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setUserId(user ? user.uid : null);
+      if (!user) setLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
 
-    // Setup listener for cross-tab or programmatic localStorage changes
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === storageKey) {
-        loadData();
+  // 2. Real-Time Cloud Sync & Auto-Migration from localStorage
+  useEffect(() => {
+    if (!userId) return;
+
+    const colRef = collection(db, `users/${userId}/${storeName}`);
+    const unsubscribe = onSnapshot(colRef, (snapshot) => {
+      // Auto-migrate from LocalStorage if Cloud is completely empty
+      const localData = localStorage.getItem(storageKey);
+      if (snapshot.empty && localData && localData !== '[]') {
+        try {
+          const parsedLocal = JSON.parse(localData);
+          parsedLocal.forEach(async (item: any) => {
+            const docId = String(item.id || generateId());
+            await setDoc(doc(db, `users/${userId}/${storeName}`, docId), item);
+          });
+        } catch (e) {
+          console.error("Migration error:", e);
+        }
       }
-    };
-    
-    // Custom event listener for same-window updates
-    const handleCustomChange = (e: Event) => {
+
+      // Update state and keep localStorage as offline fallback
+      const fetchedItems = snapshot.docs.map(d => ({ id: d.id, ...d.data() })) as T[];
+      setItems(fetchedItems);
+      localStorage.setItem(storageKey, JSON.stringify(fetchedItems));
+      setLoading(false);
+    }, (error) => {
+      console.error(`Firebase error on ${storeName}:`, error);
+      // Graceful fallback: load from localStorage if Firestore fails
+      try {
+        const localData = localStorage.getItem(storageKey);
+        if (localData) setItems(JSON.parse(localData));
+      } catch (e) {
+        console.error("LocalStorage fallback failed:", e);
+      }
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [storeName, userId, storageKey]);
+
+  // 3. Bridge: catch legacy db.ts localStorage patch events and push them to Firestore
+  useEffect(() => {
+    const handleCustomChange = async (e: Event) => {
       const customEvent = e as CustomEvent;
-      if (customEvent.detail === storageKey) {
-        loadData();
+      if (customEvent.detail === storageKey && auth.currentUser) {
+        const localData = localStorage.getItem(storageKey);
+        if (localData) {
+          try {
+            const parsed = JSON.parse(localData);
+            for (const item of parsed) {
+              const docId = String(item.id);
+              await setDoc(
+                doc(db, `users/${auth.currentUser.uid}/${storeName}`, docId),
+                item,
+                { merge: true }
+              );
+            }
+          } catch (err) {
+            console.error("Sync back error", err);
+          }
+        }
       }
     };
-
-    window.addEventListener('storage', handleStorageChange);
     window.addEventListener('zenith-store-update', handleCustomChange);
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('zenith-store-update', handleCustomChange);
-    };
-  }, [storeName]);
+    return () => window.removeEventListener('zenith-store-update', handleCustomChange);
+  }, [storeName, storageKey]);
 
-  const dispatchUpdate = () => {
-    window.dispatchEvent(new CustomEvent('zenith-store-update', { detail: storageKey }));
-  };
-
+  // 4. Cloud-first CRUD actions
   const actions: StoreActions<T> = useMemo(() => ({
     add: async (item) => {
-      try {
-        const currentData = localStorage.getItem(storageKey);
-        const currentItems = currentData ? JSON.parse(currentData) : [];
-        const newItem = { id: generateId(), ...item } as unknown as T;
-        const newItems = [...currentItems, newItem];
-        localStorage.setItem(storageKey, JSON.stringify(newItems));
-        dispatchUpdate();
-      } catch (err) {
-        console.error(`[useStore] Failed to add to ${storageKey}:`, err);
-      }
+      if (!auth.currentUser) return;
+      const docId = generateId();
+      const newItem = { id: docId, ...item };
+      await setDoc(doc(db, `users/${auth.currentUser.uid}/${storeName}`, docId), newItem);
     },
 
     update: async (id, updates) => {
-      try {
-        const currentData = localStorage.getItem(storageKey);
-        const currentItems = currentData ? JSON.parse(currentData) : [];
-        const newItems = currentItems.map((item: any) => 
-          item.id === id ? { ...item, ...updates } : item
-        );
-        localStorage.setItem(storageKey, JSON.stringify(newItems));
-        dispatchUpdate();
-      } catch (err) {
-        console.error(`[useStore] Failed to update ${storageKey}:`, err);
-      }
+      if (!auth.currentUser) return;
+      await setDoc(
+        doc(db, `users/${auth.currentUser.uid}/${storeName}`, String(id)),
+        updates,
+        { merge: true }
+      );
     },
 
     remove: async (id) => {
-      try {
-        const currentData = localStorage.getItem(storageKey);
-        const currentItems = currentData ? JSON.parse(currentData) : [];
-        const newItems = currentItems.filter((item: any) => item.id !== id);
-        localStorage.setItem(storageKey, JSON.stringify(newItems));
-        dispatchUpdate();
-      } catch (err) {
-        console.error(`[useStore] Failed to remove from ${storageKey}:`, err);
-      }
+      if (!auth.currentUser) return;
+      await deleteDoc(doc(db, `users/${auth.currentUser.uid}/${storeName}`, String(id)));
     },
 
     refresh: async () => {
-      loadData();
+      // Handled automatically by Firebase onSnapshot — no-op
     },
   }), [storeName]);
 
