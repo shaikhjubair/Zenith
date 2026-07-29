@@ -77,8 +77,6 @@ export function TasksModule() {
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'task' | 'queue', id: number } | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [showTaskInput, setShowTaskInput] = useState(false);
-
-  // --- Heatmap State ---
   const [heatmapData, setHeatmapData] = useState<HeatmapLog>({});
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedHeatmapDate, setSelectedHeatmapDate] = useState<string | null>(null);
@@ -260,12 +258,13 @@ export function TasksModule() {
               <SquareMenu className="text-tertiary w-6 h-6" />
               Current Context
             </h4>
+
             <ul className="flex flex-col gap-3">
               <AnimatePresence>
                 {(() => {
                   const visibleTasks = tasks.filter((task: any) => {
                     if (!task.completed) return true;
-                    if (task.completed && task.completedAt) {
+                    if (task.completedAt) {
                       const hoursPassed = (Date.now() - new Date(task.completedAt).getTime()) / (1000 * 60 * 60);
                       return hoursPassed <= 48;
                     }
@@ -389,7 +388,34 @@ export function TasksModule() {
                
                {(() => {
                  const data = heatmapData[selectedHeatmapDate];
-                 if (!data || data.totalSecs === 0) return <p className="text-on-surface-variant text-sm mt-4 font-medium tracking-wide">No focus time logged on this day.</p>;
+                 const completedTasksOnDate = tasks.filter((t: any) => t.completed && t.completedAt && t.completedAt.split('T')[0] === selectedHeatmapDate);
+
+                 const tasksSection = (
+                   <div className="mt-4 pt-4 border-t border-white/10 w-full text-left">
+                     <h4 className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest mb-3">Tasks Completed</h4>
+                     {completedTasksOnDate.length > 0 ? (
+                       <ul className="flex flex-col gap-2.5">
+                         {completedTasksOnDate.map((task: any) => (
+                           <li key={task.id} className="flex items-start gap-2 text-sm text-on-surface">
+                             <div className="w-4 h-4 mt-0.5 rounded-full bg-primary/20 flex items-center justify-center text-primary shrink-0 border border-primary/30">
+                               <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+                             </div>
+                             <span className="line-through opacity-70 text-[12px]">{task.title}</span>
+                           </li>
+                         ))}
+                       </ul>
+                     ) : (
+                       <p className="text-[10px] text-on-surface-variant/50 italic">No tasks completed on this date.</p>
+                     )}
+                   </div>
+                 );
+
+                 if (!data || data.totalSecs === 0) return (
+                   <>
+                     <p className="text-on-surface-variant text-sm mt-4 font-medium tracking-wide">No focus time logged on this day.</p>
+                     {tasksSection}
+                   </>
+                 );
                  
                  const hrs = Math.floor(data.totalSecs / 3600);
                  const mins = Math.floor((data.totalSecs % 3600) / 60);
@@ -411,6 +437,7 @@ export function TasksModule() {
                          );
                        })}
                      </ul>
+                     {tasksSection}
                    </>
                  )
                })()}

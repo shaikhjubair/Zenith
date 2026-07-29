@@ -212,6 +212,7 @@ export function DashboardModule() {
   const [studyCourses] = useStore<any>(STORES.studyCourses);
   const [dietEntries] = useStore<any>(STORES.dietEntries);
   const [sportsExercises] = useStore<any>(STORES.sportsExercises);
+  const [tasks] = useStore<any>(STORES.tasks);
   
   const { profile } = useUserProfile();
   const [aiInsight, setAiInsight] = useState<string>('');
@@ -341,13 +342,18 @@ export function DashboardModule() {
                 // STRICTLY REAL DATA TRACKING
                 const dietsOnDate = dietEntries.filter((d: any) => d.date === dateStr).length;
                 const sportsOnDate = sportsExercises.filter((s: any) => s.date === dateStr || (s.timestamp && new Date(s.timestamp).toISOString().split('T')[0] === dateStr)).length;
+                const tasksOnDate = tasks.filter((t: any) => {
+                  if (!t.completedAt) return false;
+                  const tDate = new Date(new Date(t.completedAt).getTime() - (new Date(t.completedAt).getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+                  return tDate === dateStr;
+                }).length;
                 
                 // Scheduled Class Days (Sun: 0, Tue: 2, Wed: 3, Sat: 6)
                 const dayOfWeek = targetDate.getDay();
                 const hasClass = [0, 2, 3, 6].includes(dayOfWeek);
                 
                 // Exact Real Score Calculation
-                let realScore = (dietsOnDate * 40) + (sportsOnDate * 40);
+                let realScore = (dietsOnDate * 20) + (sportsOnDate * 30) + (tasksOnDate * 15);
                 if (hasClass) {
                    realScore += 20; // Genuine momentum for having classes
                 }
