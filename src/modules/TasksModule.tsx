@@ -353,10 +353,13 @@ export function TasksModule() {
            {paddedDays.map((dateStr, idx) => {
              if (!dateStr) return <div key={`empty-${idx}`} className="aspect-square" />;
              const dayData = heatmapData[dateStr];
-             const totalMins = dayData ? Math.floor(dayData.totalSecs / 60) : 0;
-             const intensityClass = totalMins > 120 ? 'bg-primary border-primary/50 text-on-primary shadow-[0_0_15px_rgba(255,180,166,0.4)]' 
-               : totalMins > 60 ? 'bg-primary/80 border-primary/40 text-on-primary' 
-               : totalMins > 0 ? 'bg-primary/40 border-primary/20 text-white' 
+             const focusMins = dayData ? Math.floor(dayData.totalSecs / 60) : 0;
+             const completedTasksCount = tasks.filter((t: any) => t.completed && t.completedAt && t.completedAt.split('T')[0] === dateStr).length;
+             const effectiveIntensity = focusMins + (completedTasksCount * 20);
+             
+             const intensityClass = effectiveIntensity > 120 ? 'bg-primary border-primary/50 text-on-primary shadow-[0_0_15px_rgba(255,180,166,0.4)]' 
+               : effectiveIntensity > 60 ? 'bg-primary/80 border-primary/40 text-on-primary' 
+               : effectiveIntensity > 0 ? 'bg-primary/40 border-primary/20 text-white' 
                : 'bg-white/5 border-white/5 text-on-surface-variant hover:bg-white/10 hover:border-white/20';
 
              const dayNum = dateStr.split('-')[2].replace(/^0/, '');
@@ -365,9 +368,10 @@ export function TasksModule() {
                <div 
                  key={dateStr}
                  onClick={() => setSelectedHeatmapDate(dateStr)}
-                 className={`aspect-square rounded-xl border flex items-center justify-center cursor-pointer transition-all relative group/block hover:scale-105 ${intensityClass}`}
+                 className={`aspect-square rounded-xl border flex flex-col items-center justify-center cursor-pointer transition-all relative group/block hover:scale-105 ${intensityClass}`}
                >
                  <span className="text-[12px] md:text-[14px] font-bold z-10">{dayNum}</span>
+                 {completedTasksCount > 0 && <span className="w-1 h-1 rounded-full bg-white/70 mt-0.5"></span>}
                </div>
              );
            })}
@@ -410,12 +414,16 @@ export function TasksModule() {
                    </div>
                  );
 
-                 if (!data || data.totalSecs === 0) return (
-                   <>
-                     <p className="text-on-surface-variant text-sm mt-4 font-medium tracking-wide">No focus time logged on this day.</p>
-                     {tasksSection}
-                   </>
-                 );
+                 if (!data || data.totalSecs === 0) {
+                   return (
+                     <>
+                       <p className="text-on-surface-variant text-sm mt-4 font-medium tracking-wide">
+                         {completedTasksOnDate.length > 0 ? "Tasks completed, but no focus time logged." : "No activity logged on this day."}
+                       </p>
+                       {tasksSection}
+                     </>
+                   );
+                 }
                  
                  const hrs = Math.floor(data.totalSecs / 3600);
                  const mins = Math.floor((data.totalSecs % 3600) / 60);
