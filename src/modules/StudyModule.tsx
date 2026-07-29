@@ -27,6 +27,7 @@ interface StudyCourse {
   finalClasses?: number;
   completedClasses?: number;
   attendedClasses?: number;
+  missedClasses?: number;
   term?: 'midterm' | 'final';
   marksTracker?: {
     midterm?: {
@@ -848,7 +849,7 @@ export function StudyModule() {
 
               let totalMarks = 0;
               let attendanceScore = 5;
-              const missed = marks.missedClasses || 0;
+              const missed = activeCourse.missedClasses !== undefined ? activeCourse.missedClasses : (marks.missedClasses || 0);
 
               if (isLab) {
                 if (missed >= 5) attendanceScore = 3;
@@ -884,7 +885,7 @@ export function StudyModule() {
                       
                       <div className="flex justify-between items-center py-3 border-b border-white/5">
                         <span className="text-on-surface-variant font-medium">Missed Classes <span className="text-[10px] text-on-surface-variant/50 ml-1">(Score: {attendanceScore}/5)</span></span>
-                        <input type="number" min="0" value={marks.missedClasses || ''} onChange={e => updateMarks('missedClasses', Number(e.target.value))} className="w-20 bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-on-surface text-center outline-none focus:border-primary/50 transition-colors" />
+                        <input type="number" min="0" value={activeCourse.missedClasses !== undefined ? activeCourse.missedClasses : (marks.missedClasses || '')} onChange={e => actions.update(activeCourse.id!, { missedClasses: Number(e.target.value) })} className="w-20 bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-on-surface text-center outline-none focus:border-primary/50 transition-colors" />
                       </div>
 
                       <InputRow label="Assignment" max={5} value={marks.assignment} onChange={(v: number) => updateMarks('assignment', v)} />
@@ -1089,9 +1090,10 @@ export function StudyModule() {
                     const currentTerm = course.term || 'midterm';
                     
                     const maxClasses = course.isLab ? 12 : 24;
-                    const attendedCount = course.attendedClasses || course.completedClasses || 0;
+                    const attendedCount = course.attendedClasses || 0;
+                    const missedCount = course.missedClasses || 0;
                     const attendancePercentage = Math.min(100, Math.max(0, (attendedCount / maxClasses) * 100));
-
+                    const missedPercentage = Math.min(100, Math.max(0, (missedCount / maxClasses) * 100));
                     let totalTopics = 0;
                     let completedTopics = 0;
                     if (course.syllabus && course.syllabus.length > 0) {
@@ -1149,37 +1151,24 @@ export function StudyModule() {
 
                         <div className="flex flex-col gap-1.5 pt-2 border-t border-white/5">
                           <div className="flex justify-between items-center text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">
-                             <span className="flex items-center gap-1">Attendance <span className="text-[9px] lowercase opacity-50">(Oct 22)</span></span>
-                             <div className="flex items-center gap-1.5">
-                               <span>{attendedCount} / {maxClasses}</span>
-                               <div className="flex items-center gap-0.5 ml-1">
-                                 <button 
-                                   onClick={(e) => { 
-                                     e.stopPropagation(); 
-                                     const newVal = Math.max(0, attendedCount - 1);
-                                     actions.update(course.id!, { attendedClasses: newVal, completedClasses: newVal });
-                                   }}
-                                   disabled={attendedCount <= 0}
-                                   className="w-5 h-5 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-on-surface disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                                 >
-                                   <Minus className="w-3 h-3" />
-                                 </button>
-                                 <button 
-                                   onClick={(e) => { 
-                                     e.stopPropagation(); 
-                                     const newVal = Math.min(maxClasses, attendedCount + 1);
-                                     actions.update(course.id!, { attendedClasses: newVal, completedClasses: newVal });
-                                   }}
-                                   disabled={attendedCount >= maxClasses}
-                                   className="w-5 h-5 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-on-surface disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                                 >
-                                   <Plus className="w-3 h-3" />
-                                 </button>
+                             <span className="flex items-center gap-1">Attendance & Missed</span>
+                             <div className="flex items-center gap-2">
+                               <div className="flex items-center gap-1 bg-green-500/10 px-1.5 py-0.5 rounded border border-green-500/20">
+                                 <button onClick={(e) => { e.stopPropagation(); actions.update(course.id!, { attendedClasses: Math.max(0, attendedCount - 1) }); }} className="text-green-400 hover:text-green-300 transition-colors"><Minus className="w-3 h-3"/></button>
+                                 <span className="text-green-400 w-3 text-center">{attendedCount}</span>
+                                 <button onClick={(e) => { e.stopPropagation(); actions.update(course.id!, { attendedClasses: Math.min(maxClasses, attendedCount + 1) }); }} className="text-green-400 hover:text-green-300 transition-colors"><Plus className="w-3 h-3"/></button>
                                </div>
+                               <div className="flex items-center gap-1 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20">
+                                 <button onClick={(e) => { e.stopPropagation(); actions.update(course.id!, { missedClasses: Math.max(0, missedCount - 1) }); }} className="text-red-400 hover:text-red-300 transition-colors"><Minus className="w-3 h-3"/></button>
+                                 <span className="text-red-400 w-3 text-center">{missedCount}</span>
+                                 <button onClick={(e) => { e.stopPropagation(); actions.update(course.id!, { missedClasses: Math.min(maxClasses, missedCount + 1) }); }} className="text-red-400 hover:text-red-300 transition-colors"><Plus className="w-3 h-3"/></button>
+                               </div>
+                               <span className="opacity-50 text-[9px]">/ {maxClasses}</span>
                              </div>
                           </div>
-                          <div className="w-full bg-black/20 rounded-full h-1.5 overflow-hidden shadow-inner">
-                             <div className={`bg-${course.color}-500 bg-${course.color} h-full transition-all duration-500`} style={{ width: `${attendancePercentage}%`, backgroundColor: course.color === 'green' ? '#22c55e' : course.color === 'yellow' ? '#eab308' : course.color === 'blue' ? '#3b82f6' : course.color === 'red' ? '#ef4444' : course.color === 'purple' ? '#a855f7' : '' }}></div>
+                          <div className="w-full bg-black/20 rounded-full h-1.5 overflow-hidden shadow-inner flex">
+                             <div className="h-full transition-all duration-500" style={{ width: `${attendancePercentage}%`, backgroundColor: course.color === 'green' ? '#22c55e' : course.color === 'yellow' ? '#eab308' : course.color === 'blue' ? '#3b82f6' : course.color === 'red' ? '#ef4444' : course.color === 'purple' ? '#a855f7' : '#651fff' }}></div>
+                             <div className="bg-red-500 h-full transition-all duration-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" style={{ width: `${missedPercentage}%` }}></div>
                           </div>
                         </div>
                       </div>
